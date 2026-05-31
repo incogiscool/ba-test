@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { updateProfileAction } from "@/lib/actions/auth";
+import type { FieldErrors } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,18 +15,29 @@ export function ProfileForm({
 }: {
   user: { name: string; email: string };
 }) {
-  const [state, action, pending] = useActionState(updateProfileAction, {});
+  const [errors, setErrors] = useState<FieldErrors>();
+  const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    if (state.ok) toast.success(state.message ?? "Saved");
-  }, [state]);
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const name = String(new FormData(e.currentTarget).get("name") ?? "");
+    startTransition(async () => {
+      const result = await updateProfileAction(name);
+      if (result.ok) {
+        toast.success(result.message ?? "Saved");
+        setErrors(undefined);
+      } else {
+        setErrors(result.errors);
+      }
+    });
+  }
 
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="name">Name</Label>
         <Input id="name" name="name" defaultValue={user.name} required />
-        <FieldError errors={state.errors} name="name" />
+        <FieldError errors={errors} name="name" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="email">Email</Label>

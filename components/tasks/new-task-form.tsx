@@ -35,9 +35,17 @@ export function NewTaskForm({ projectId }: { projectId: string }) {
   const [errors, setErrors] = useState<FieldErrors>();
   const [pending, startTransition] = useTransition();
 
-  function action(formData: FormData) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     startTransition(async () => {
-      const result = await createTaskAction({}, formData);
+      const result = await createTaskAction(projectId, {
+        title: String(fd.get("title") ?? ""),
+        description: String(fd.get("description") ?? ""),
+        priority: String(fd.get("priority") ?? "medium"),
+        status: String(fd.get("status") ?? "todo"),
+        dueDate: String(fd.get("dueDate") ?? ""),
+      });
       if (result.ok) {
         toast.success(result.message ?? "Task created");
         setErrors(undefined);
@@ -59,8 +67,7 @@ export function NewTaskForm({ projectId }: { projectId: string }) {
           <DialogTitle>Add a task</DialogTitle>
           <DialogDescription>Create a task in this project.</DialogDescription>
         </DialogHeader>
-        <form action={action} className="space-y-4">
-          <input type="hidden" name="projectId" value={projectId} />
+        <form onSubmit={handleSubmit} className="space-y-4">
           <FormError errors={errors} />
           <div className="space-y-2">
             <Label htmlFor="title">Title</Label>

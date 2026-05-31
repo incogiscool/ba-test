@@ -15,26 +15,22 @@ import {
 } from "@/lib/validations";
 
 export async function createProjectAction(
-  _prev: ActionState,
-  formData: FormData,
+  name: string,
+  description: string,
+  color: string,
 ): Promise<ActionState> {
   const user = await requireUser();
-  const parsed = ProjectSchema.safeParse({
-    name: formData.get("name"),
-    description: formData.get("description") ?? "",
-    color: formData.get("color") || "#6366f1",
-  });
+  const parsed = ProjectSchema.safeParse({ name, description, color });
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }
 
-  const { name, description, color } = parsed.data;
   const [project] = await db
     .insert(projects)
     .values({
-      name,
-      description: description || null,
-      color,
+      name: parsed.data.name,
+      description: parsed.data.description || null,
+      color: parsed.data.color,
       ownerId: user.id,
     })
     .returning({ id: projects.id });
@@ -43,7 +39,7 @@ export async function createProjectAction(
     userId: user.id,
     type: "project_created",
     projectId: project.id,
-    metadata: { name },
+    metadata: { name: parsed.data.name },
   });
 
   revalidatePath("/projects");
@@ -52,16 +48,13 @@ export async function createProjectAction(
 }
 
 export async function updateProjectAction(
-  _prev: ActionState,
-  formData: FormData,
+  id: string,
+  name: string,
+  description: string,
+  color: string,
 ): Promise<ActionState> {
   const user = await requireUser();
-  const id = String(formData.get("id") ?? "");
-  const parsed = ProjectSchema.safeParse({
-    name: formData.get("name"),
-    description: formData.get("description") ?? "",
-    color: formData.get("color") || "#6366f1",
-  });
+  const parsed = ProjectSchema.safeParse({ name, description, color });
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }
@@ -71,10 +64,13 @@ export async function updateProjectAction(
   });
   if (!owned) return { errors: { _: ["Project not found"] } };
 
-  const { name, description, color } = parsed.data;
   await db
     .update(projects)
-    .set({ name, description: description || null, color })
+    .set({
+      name: parsed.data.name,
+      description: parsed.data.description || null,
+      color: parsed.data.color,
+    })
     .where(eq(projects.id, id));
 
   revalidatePath("/projects");
@@ -82,9 +78,8 @@ export async function updateProjectAction(
   return { ok: true, message: "Project updated" };
 }
 
-export async function deleteProjectAction(formData: FormData) {
+export async function deleteProjectAction(id: string) {
   const user = await requireUser();
-  const id = String(formData.get("id") ?? "");
 
   await db
     .delete(projects)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useOptimistic, useRef } from "react";
+import { useOptimistic, useRef, useTransition } from "react";
 import { Send } from "lucide-react";
 
 import { addCommentAction } from "@/lib/actions/tasks";
@@ -22,6 +22,7 @@ export function CommentThread({
   currentUser: { id: string; name: string };
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const [, startTransition] = useTransition();
   const [optimistic, addOptimistic] = useOptimistic<
     OptimisticComment[],
     string
@@ -36,11 +37,16 @@ export function CommentThread({
     },
   ]);
 
-  const [state, action] = useActionState(addCommentAction, {});
-
-  useEffect(() => {
-    if (state.ok) formRef.current?.reset();
-  }, [state]);
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const body = String(new FormData(e.currentTarget).get("body") ?? "").trim();
+    if (!body) return;
+    formRef.current?.reset();
+    startTransition(async () => {
+      addOptimistic(body);
+      await addCommentAction(taskId, body);
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -73,15 +79,9 @@ export function CommentThread({
 
       <form
         ref={formRef}
-        action={(formData) => {
-          const body = String(formData.get("body") ?? "").trim();
-          if (!body) return;
-          addOptimistic(body);
-          action(formData);
-        }}
+        onSubmit={handleSubmit}
         className="flex items-end gap-2"
       >
-        <input type="hidden" name="taskId" value={taskId} />
         <Textarea
           name="body"
           placeholder="Write a comment…"

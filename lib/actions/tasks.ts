@@ -16,6 +16,14 @@ import {
   type ActionState,
 } from "@/lib/validations";
 
+type TaskData = {
+  title: string;
+  description: string;
+  priority: string;
+  status: string;
+  dueDate: string;
+};
+
 /** Verify a project belongs to the user; returns it or null. */
 async function projectOwnedBy(projectId: string, userId: string) {
   return db.query.projects.findFirst({
@@ -23,29 +31,22 @@ async function projectOwnedBy(projectId: string, userId: string) {
   });
 }
 
-function parseDueDate(value: FormDataEntryValue | null): Date | null {
-  if (typeof value !== "string" || value === "") return null;
+function parseDueDate(value: string): Date | null {
+  if (!value) return null;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export async function createTaskAction(
-  _prev: ActionState,
-  formData: FormData,
+  projectId: string,
+  data: TaskData,
 ): Promise<ActionState> {
   const user = await requireUser();
-  const projectId = String(formData.get("projectId") ?? "");
 
   const project = await projectOwnedBy(projectId, user.id);
   if (!project) return { errors: { _: ["Project not found"] } };
 
-  const parsed = TaskSchema.safeParse({
-    title: formData.get("title"),
-    description: formData.get("description") ?? "",
-    priority: formData.get("priority") || "medium",
-    status: formData.get("status") || "todo",
-    dueDate: formData.get("dueDate") ?? "",
-  });
+  const parsed = TaskSchema.safeParse(data);
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }
@@ -61,7 +62,7 @@ export async function createTaskAction(
       description: description || null,
       priority: priority as "low" | "medium" | "high",
       status: status as TaskStatus,
-      dueDate: parseDueDate(formData.get("dueDate")),
+      dueDate: parseDueDate(data.dueDate),
       completedAt: status === "done" ? new Date() : null,
       position,
     })
@@ -121,23 +122,16 @@ export async function updateTaskStatusAction(taskId: string, status: TaskStatus)
 }
 
 export async function updateTaskAction(
-  _prev: ActionState,
-  formData: FormData,
+  id: string,
+  data: TaskData,
 ): Promise<ActionState> {
   const user = await requireUser();
-  const taskId = String(formData.get("id") ?? "");
-  const row = await getTaskWithProject(taskId);
+  const row = await getTaskWithProject(id);
   if (!row || row.ownerId !== user.id) {
     return { errors: { _: ["Task not found"] } };
   }
 
-  const parsed = TaskSchema.safeParse({
-    title: formData.get("title"),
-    description: formData.get("description") ?? "",
-    priority: formData.get("priority") || "medium",
-    status: formData.get("status") || row.task.status,
-    dueDate: formData.get("dueDate") ?? "",
-  });
+  const parsed = TaskSchema.safeParse(data);
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }
@@ -150,13 +144,13 @@ export async function updateTaskAction(
       description: description || null,
       priority: priority as "low" | "medium" | "high",
       status: status as TaskStatus,
-      dueDate: parseDueDate(formData.get("dueDate")),
+      dueDate: parseDueDate(data.dueDate),
       completedAt:
         status === "done"
           ? (row.task.completedAt ?? new Date())
           : null,
     })
-    .where(eq(tasks.id, taskId));
+    .where(eq(tasks.id, id));
 
   revalidatePath(`/projects/${row.task.projectId}`);
   revalidatePath("/dashboard");
@@ -178,17 +172,16 @@ export async function deleteTaskAction(taskId: string) {
 }
 
 export async function addCommentAction(
-  _prev: ActionState,
-  formData: FormData,
+  taskId: string,
+  body: string,
 ): Promise<ActionState> {
   const user = await requireUser();
-  const taskId = String(formData.get("taskId") ?? "");
   const row = await getTaskWithProject(taskId);
   if (!row || row.ownerId !== user.id) {
     return { errors: { _: ["Task not found"] } };
   }
 
-  const parsed = CommentSchema.safeParse({ body: formData.get("body") });
+  const parsed = CommentSchema.safeParse({ body });
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }

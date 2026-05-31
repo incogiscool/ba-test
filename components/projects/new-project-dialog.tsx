@@ -29,9 +29,15 @@ export function NewProjectDialog() {
   const [errors, setErrors] = useState<FieldErrors>();
   const [pending, startTransition] = useTransition();
 
-  function action(formData: FormData) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     startTransition(async () => {
-      const result = await createProjectAction({}, formData);
+      const result = await createProjectAction(
+        String(fd.get("name") ?? ""),
+        String(fd.get("description") ?? ""),
+        color,
+      );
       if (result.ok) {
         toast.success(result.message ?? "Project created");
         setErrors(undefined);
@@ -55,7 +61,7 @@ export function NewProjectDialog() {
             Group related tasks under a project.
           </DialogDescription>
         </DialogHeader>
-        <form action={action} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <FormError errors={errors} />
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
@@ -74,7 +80,6 @@ export function NewProjectDialog() {
           </div>
           <div className="space-y-2">
             <Label>Color</Label>
-            <input type="hidden" name="color" value={color} />
             <div className="flex gap-2">
               {COLORS.map((c) => (
                 <button

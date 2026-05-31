@@ -83,8 +83,7 @@ export default async function ProjectBoardPage({
                 <MoreVertical className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <form action={deleteProjectAction}>
-                  <input type="hidden" name="id" value={project.id} />
+                <form action={deleteProjectAction.bind(null, project.id)}>
                   <DropdownMenuItem
                     variant="destructive"
                     render={<button type="submit" className="w-full" />}

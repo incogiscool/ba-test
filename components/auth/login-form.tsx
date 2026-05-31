@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 
 import { loginAction } from "@/lib/actions/auth";
+import type { FieldErrors } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,7 +19,21 @@ import { Label } from "@/components/ui/label";
 import { FieldError, FormError } from "@/components/auth/field-error";
 
 export function LoginForm({ next }: { next?: string }) {
-  const [state, action, pending] = useActionState(loginAction, {});
+  const [errors, setErrors] = useState<FieldErrors>();
+  const [pending, startTransition] = useTransition();
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(async () => {
+      const result = await loginAction(
+        String(fd.get("email") ?? ""),
+        String(fd.get("password") ?? ""),
+        next,
+      );
+      if (result?.errors) setErrors(result.errors);
+    });
+  }
 
   return (
     <Card>
@@ -28,10 +43,9 @@ export function LoginForm({ next }: { next?: string }) {
           Sign in to your Tasklate account to continue.
         </CardDescription>
       </CardHeader>
-      <form action={action}>
+      <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
-          {next ? <input type="hidden" name="next" value={next} /> : null}
-          <FormError errors={state.errors} />
+          <FormError errors={errors} />
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -42,7 +56,7 @@ export function LoginForm({ next }: { next?: string }) {
               placeholder="demo@demo.com"
               required
             />
-            <FieldError errors={state.errors} name="email" />
+            <FieldError errors={errors} name="email" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
@@ -54,7 +68,7 @@ export function LoginForm({ next }: { next?: string }) {
               placeholder="••••••••"
               required
             />
-            <FieldError errors={state.errors} name="password" />
+            <FieldError errors={errors} name="password" />
           </div>
         </CardContent>
         <CardFooter className="mt-6 flex-col gap-3">

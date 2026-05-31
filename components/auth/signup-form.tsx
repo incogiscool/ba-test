@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 
 import { signupAction } from "@/lib/actions/auth";
+import type { FieldErrors } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,7 +19,21 @@ import { Label } from "@/components/ui/label";
 import { FieldError, FormError } from "@/components/auth/field-error";
 
 export function SignupForm() {
-  const [state, action, pending] = useActionState(signupAction, {});
+  const [errors, setErrors] = useState<FieldErrors>();
+  const [pending, startTransition] = useTransition();
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(async () => {
+      const result = await signupAction(
+        String(fd.get("name") ?? ""),
+        String(fd.get("email") ?? ""),
+        String(fd.get("password") ?? ""),
+      );
+      if (result?.errors) setErrors(result.errors);
+    });
+  }
 
   return (
     <Card>
@@ -26,23 +41,23 @@ export function SignupForm() {
         <CardTitle>Create your account</CardTitle>
         <CardDescription>Start managing projects in seconds.</CardDescription>
       </CardHeader>
-      <form action={action}>
+      <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
-          <FormError errors={state.errors} />
+          <FormError errors={errors} />
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
             <Input id="name" name="name" autoComplete="name" placeholder="Ada Lovelace" required />
-            <FieldError errors={state.errors} name="name" />
+            <FieldError errors={errors} name="name" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input id="email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
-            <FieldError errors={state.errors} name="email" />
+            <FieldError errors={errors} name="email" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
             <Input id="password" name="password" type="password" autoComplete="new-password" placeholder="At least 8 characters" required />
-            <FieldError errors={state.errors} name="password" />
+            <FieldError errors={errors} name="password" />
           </div>
         </CardContent>
         <CardFooter className="mt-6 flex-col gap-3">

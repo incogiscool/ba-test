@@ -15,68 +15,66 @@ import {
   type ActionState,
 } from "@/lib/validations";
 
-function safeNext(next: FormDataEntryValue | null): string {
-  const value = typeof next === "string" ? next : "";
-  // Only allow internal absolute paths to avoid open redirects.
-  return value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
+function safeNext(next: string | undefined): string {
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }
 
 export async function signupAction(
-  _prev: ActionState,
-  formData: FormData,
+  name: string,
+  email: string,
+  password: string,
+  next?: string,
 ): Promise<ActionState> {
-  const parsed = SignupSchema.safeParse({
-    name: formData.get("name"),
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
+  const parsed = SignupSchema.safeParse({ name, email, password });
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }
 
-  const { name, email, password } = parsed.data;
-
   const existing = await db.query.users.findFirst({
-    where: eq(users.email, email),
+    where: eq(users.email, parsed.data.email),
   });
   if (existing) {
     return { errors: { email: ["An account with this email already exists"] } };
   }
 
-  const { hash, salt } = await hashPassword(password);
+  const { hash, salt } = await hashPassword(parsed.data.password);
   const [user] = await db
     .insert(users)
-    .values({ name, email, passwordHash: hash, passwordSalt: salt })
+    .values({
+      name: parsed.data.name,
+      email: parsed.data.email,
+      passwordHash: hash,
+      passwordSalt: salt,
+    })
     .returning({ id: users.id });
 
   await createSession(user.id);
-  redirect(safeNext(formData.get("next")));
+  redirect(safeNext(next));
 }
 
 export async function loginAction(
-  _prev: ActionState,
-  formData: FormData,
+  email: string,
+  password: string,
+  next?: string,
 ): Promise<ActionState> {
-  const parsed = LoginSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
+  const parsed = LoginSchema.safeParse({ email, password });
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error) };
   }
 
-  const { email, password } = parsed.data;
-  const user = await db.query.users.findFirst({ where: eq(users.email, email) });
+  const user = await db.query.users.findFirst({
+    where: eq(users.email, parsed.data.email),
+  });
 
   // Same error for unknown email vs bad password (avoid user enumeration).
   const valid =
-    user && (await verifyPassword(password, user.passwordHash, user.passwordSalt));
+    user && (await verifyPassword(parsed.data.password, user.passwordHash, user.passwordSalt));
   if (!user || !valid) {
     return { errors: { _: ["Invalid email or password"] } };
   }
 
   await createSession(user.id);
-  redirect(safeNext(formData.get("next")));
+  redirect(safeNext(next));
 }
 
 export async function logoutAction() {
@@ -84,18 +82,15 @@ export async function logoutAction() {
   redirect("/login");
 }
 
-export async function updateProfileAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
+export async function updateProfileAction(name: string): Promise<ActionState> {
   const user = await getCurrentUser();
   if (!user) return { errors: { _: ["Not authenticated"] } };
 
-  const name = String(formData.get("name") ?? "").trim();
-  if (name.length < 2) {
+  const trimmed = name.trim();
+  if (trimmed.length < 2) {
     return { errors: { name: ["Name must be at least 2 characters"] } };
   }
 
-  await db.update(users).set({ name }).where(eq(users.id, user.id));
+  await db.update(users).set({ name: trimmed }).where(eq(users.id, user.id));
   return { ok: true, message: "Profile updated" };
 }
